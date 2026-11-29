@@ -196,7 +196,81 @@ As mentioned in the cons, we should expect some lag differences and thus the TAS
 
 - The yellow morph indicators. See the earlier section "Why are the inputs listed twice?" for more information.
 
+- RNG not matching. Usually the yellow morph indicators can be used to highlight this, but if RNG impacts enemies upon room entry, we don't have the morph indicators there. Even if there were a mismatch in inputs during a door transition, this ends up being ignored, which does give us more flexibility in fixing discrepancies but at the cost of not helping us align RNG.
+
 ## Resolving the differences
 
-TBD
+First a warning about BizHawk: I do not trust the undo operation. While it normally works, it is not consistent with how you entered the data. For example let's say you cloned a frame ten times. Hitting undo might only remove one of those ten cloned frames. However some undo operations do act over many frames at once instead of just one frame. If making large changes, you might want a backup of your TAStudio project first.
+
+Now let's cover potential remedies starting with the simplest.
+
+### Adding or removing frames during a door transition
+
+If you see the yellow morph indicators early in a room, in particular around the first time a controller input changes or should change, this could indicate lag difference during a door transition. You may even be able to measure the difference. If on each controller input change, you see two morph indicators for just one frame, this indicates a one frame difference so try adding or removing one frame. If it shows for two frames then try adding or removing two frames. In theory you can also tell if you should be adding or removing but I always mix it up, so just try one or the other.
+
+Note: If you've verified the room execution and time are correct but you cannot resolve the yellow morph conflict, and perhaps find fixing the yellow morph conflict makes the room worse, then you'll need to adjust the ROM. That remedy is explained later.
+
+Note: If you cannot tell the lag difference, or if there is a music change happening during this door transition, it could be off by a significant number of frames due to the recording having unrealistic lag (this is somewhat likely when saving/loading in a door transition with a music change). You may have to open up the all.txt file and compare the lag frames near the end of the door transition (the fade in). During fade in there will be many sets of two or three lag frames. In the all.txt file, you can tell because the RNG value is replaced by ---- during lag frames. The all.txt file will reflect how the door transition and room entry happened in the recording; you can see how the lag lines up with the controller inputs. What I would expect is in BizHawk, the controller inputs won't line up with the red lag frames in the same way. To fix this, you should first add or remove frames in BizHawk until the controller inputs line up, verify the room plays out okay (other than having the yellow morph indicators), and then we'll need to modify the ROM data to line up with the BizHawk recording. That will be covered in a later remedy.
+
+### Adding or removing lag frames in room
+
+If you see the yellow morph indicators appear in a laggy place in the room (for example where a power bomb exploded), you may need to add or remove lag frames to get rid of the indicators. I have found I usually need to remove a lag frame here and there, but this is an anecdotal finding with a small sample size.
+
+Note: When this happens, I would expect the room time to differ as a result of the lag difference.
+
+Note: If you've verified the room execution and time are correct but you cannot resolve the yellow morph conflict, and perhaps find fixing the yellow morph conflict makes the room worse, then you'll need to adjust the ROM. That remedy is explained later.
+
+### No yellow morph indicators, but room execution is off
+
+If Samus isn't moving as she should or getting the expected room time, then we need to adjust the TAStudio inputs, even in the case where there are no yellow morph indicators at the moment. If lag in the room is the cause, then see above section for adding or removing lag frames in room, since you might avoid the yellow morph indicators appearing. Otherwise I recommend adding or removing frames during the door transition, even though this will cause the yellow morph indicators to appear. You may find some benefit reviewing the all.txt for this, but more likely you can simply watch the room execution and figure out whether Samus should be taking an action earlier or later.
+
+Note: With this remedy, I often find there are options. For example, you might find removing either two or three frames works. In these cases, see if the room time is affected. Sometimes there are multiple viable fixes but only one of them also gives the same room time you achieved when recording, so that would be the most accurate fix.
+
+Once you have the room execution corrected, we will need to make the same adjustment in the ROM data. Proceed to the next section.
+
+### Room execution is correct, but yellow morph indicators are off
+
+In this case we need to make the correction in the ROM data. Hopefully you already know how many frames need to be added or removed and roughly where this should happen. If not, try reading through the above remedies; advice from those should help you identify the amount of frames of discrepancy (often how many frames the two yellow morph indicators appear near a single controller input change).
+
+Open up the tasplayback_rng.asm, tasplayback_time.asm, and tasplayback_verify.asm files. Search for the room comments. If you need the room names so you know what to search form, you can use the all.txt file and search for ROOM to find the room names. Of course if a room is referenced multiple times (because your run visits that room multiple times) make sure to find the appropriate place in the run. Also note the initial room is not listed, so if making edits near the beginning of gameplay you could look for the Ceres or Zebes label instead.
+
+Once you have found the room, add or remove frames as necessary. Whatever adjustment you make should be identical in all three files. For example, if removing two lines 5161 and 5162 from tasplayback_verify.asm to line up with BizHawk TAStudio, then remove those two lines from the other two asm files. If you need to add RNG and frame counter values, you can simply copy them from nearby frames. When finished, all three files should continue to be the same length.
+
+When finished, repeat the process of building the TAS playback ROM. You may also need to temporarily change an earlier input in BizHawk to get it to replay the door transition and room using the new ROM (if you don't do that, it may rely on cached/saved values from the old ROM). You do not need to change an input at the beginning and replay the entire TAS though, since we aren't changing anything prior to the door transition, so don't do that.
+
+This should resolve all issues, but if not repeat the triage process to determine which remedy to try next.
+
+### Wrong ammo selected
+
+As mentioned earlier in the readme, when inputing Select+Y+L or Select+Y+R, the Y is removed, but it's still possible to find Select+Y (one or the other or both) in your inputs near a time where you saved or loaded. If you use Select or Y for item select or item cancel, it's now possible these inputs change the ammo selection differently in the playback than the recording. Fortunately these inputs are ignored during a door transition, so it mostly shows up when riding an elevator or if you did a save or load mid-room.
+
+In either of those cases, you can fix the issue in BizHawk TAStudio but then the yellow morph indicator would appear since your recorded inputs no longer match. To fix this, we need to modify just the tasplayback_verify.asm file. See the above remedy for steps to locate the room that you need to update. This file is commented with inputs in the same format as BizHawk so you should be able to find the inputs you want to correct. Simply replace with a copy from nearby inputs that do not cause the ammo selection issue (you may need to update BizHawk again if you end up making a different correction in the ROM data). Then rebuild the TAS playback ROM (again see above remedy for advice on that).
+
+### Wrong RNG
+
+The recorded RNG should be aligned with the recorded controller inputs, so unexpected RNG is an indication that the controller inputs are incorrect as well. The most likely explanation is you added or removed frames during a door transition, and it fixed the room execution but not the RNG because the location you made the edits wasn't the right place for the RNG. In that case, you could try undoing that change and then makingthe same change in a different place in the door transition, as this would affect the RNG that enemies use during room initialization.
+
+If you are not able to resolve the issue, you could try rotating the RNG (see next remedy as it is a similar process), but in general rotating the RNG is not recommended. You might luck out and get it to work, but it's more likely you will need to re-record the room.
+
+Note: If drop RNG is affected, consider if the energy/ammo resources are different than how you recorded. For example if you recorded at full energy, but then later improved your theory TAS by using a damage boost or lag reduction in a prior room, so now you are not at full energy, this would impact the drops you get. You may need to re-record this room with the correct energy/ammo resources to make the TAS playback work.
+
+### Wrong Phantoon first fast/mid/slow pattern
+
+In the cons section, it mentions not being able to use RNG control, with the exception of Phantoon first fast/mid/slow pattern. A reminder that exception does not apply to left or right. If you recorded with RNG set to fast-left and you are getting fast-right, you will likely need to re-record with a more appropriate RNG control setting.
+
+If you use RNG control properly, there's still a good chance the playback will be incorrect, since the playback does ignore the RNG control setting. Fortunately the Phantoon first round fast/mid/slow pattern is determined by the frame counter rather than RNG, and it is the only use of the frame counter in the room. This means we can rotate the frame counter data and trying playing it back until we get the pattern we want.
+
+Open up the tasplayback_time.asm file and search for Phantoon. Select the first lins after the Phantoon comment. We are going to cut and paste this line at the end of the room (right before the next Basement comment). This will rotate the timer value by one.
+
+When finished, repeat the process of building the TAS playback ROM. You may also need to temporarily change an earlier input in BizHawk to get it to replay the door transition and room using the new ROM (if you don't do that, it may rely on cached/saved values from the old ROM). You do not need to change an input at the beginning and replay the entire TAS though, since we aren't changing anything prior to the door transition, so don't do that.
+
+Doing this process once could fix the pattern, but it is possible you will need to do this two or three times in order to get the desired Phantoon first round pattern.
+
+## Anything else I should know about the playback?
+
+For BizHawk TAStudio you can label specific frames, and I recommend doing that at least once every dozen rooms or so, maybe even once every half-dozen. TAStudio does not save every bit of memory for every frame, and instead only saves all data on certain frames (key frames). When you label a frame, TAStudio is much more likely to make that a key frame. These key frames are used when you select a random frame in the TAS playback to jump to. TAStudio will back up to the most recent key frame and play forward from there. If you have periodic key frames this will likely take less than one minute, but otherwise it could take several minutes.
+
+## Help I am stuck!
+
+If you have questions, you can always reach out here or in the Super Metroid Speedrunning discord. I can't promise I'll be able to resolve the issue, but I am interested. This is a new process (as of November 2026); in fact at this time I'm only about halfway done with my own TAS record and playback project. While I've done enough to believe the process can work, I may still encounter issues myself, and it's possible you encounter a scenario I did not.
 
